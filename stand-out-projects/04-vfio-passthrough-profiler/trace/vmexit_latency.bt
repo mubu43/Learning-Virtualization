@@ -1,0 +1,47 @@
+#!/usr/bin/env bpftrace
+/*
+ * vmexit_latency.bt - measure KVM VM-exit frequency and latency with eBPF.
+ *
+ * Attaches to the kvm:kvm_exit / kvm:kvm_entry tracepoints and builds a
+ * histogram of time spent handling each VM-exit, bucketed by exit reason.
+ * VM-exits are the fundamental overhead of virtualization; heavy I/O drives
+ * their count up, so this is the first thing to profile for a passthrough VM.
+ *
+ * Requires: a kernel with KVM tracepoints + bpftrace, run as root.
+ *
+ * Usage:  sudo bpftrace vmexit_latency.bt
+ *         (Ctrl-C to print the histograms.)
+ */
+
+BEGIN
+{
+    printf("Tracing KVM VM-exits... Ctrl-C to report.\n");
+}
+
+/* Record entry timestamp per-CPU when the guest is (re)entered. */
+tracepoint:kvm:kvm_entry
+{
+    @entry[cpu] = nsecs;
+}
+
+/*
+ * On exit, attribute the time since the last entry to this exit's reason.
+ * exit_reason is the hardware VMCS/VMCB exit code (arch-specific numbering).
+ */
+tracepoint:kvm:kvm_exit
+{
+    $reason = args->exit_reason;
+    @exits[$reason] = count();
+    if (@entry[cpu]) {
+        @lat_ns[$reason] = hist(nsecs - @entry[cpu]);
+    }
+}
+
+END
+{
+    printf("\n=== VM-exit counts by reason ===\n");
+    print(@exits);
+    printf("\n=== VM-exit handling latency (ns) by reason ===\n");
+    print(@lat_ns);
+    clear(@entry);
+}

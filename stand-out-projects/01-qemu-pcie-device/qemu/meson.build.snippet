@@ -1,0 +1,23 @@
+# QEMU build integration for the crypto_accel device.
+#
+# Copy crypto_accel.c into your QEMU source tree under hw/misc/, then add the
+# line below to hw/misc/meson.build so meson compiles it into the build.
+#
+# In hw/misc/meson.build add:
+#
+#   system_ss.add(when: 'CONFIG_CRYPTO_ACCEL', if_true: files('crypto_accel.c'))
+#
+# And in hw/misc/Kconfig add:
+#
+#   config CRYPTO_ACCEL
+#       bool
+#       default y if TEST_DEVICES
+#       depends on PCI && MSI_NONBROKEN
+#
+# Then rebuild QEMU:
+#
+#   cd qemu && mkdir -p build && cd build
+#   ../configure --target-list=x86_64-softmmu --enable-debug
+#   make -j$(nproc)
+#
+# This file is documentation only; it is not consumed by any build system.
